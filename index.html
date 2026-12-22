@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="bfoReportApp">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BFO PDF XML to Actual Report Generator</title>
+  <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+  <style>
+    /* Base App Reset & Layout (Raw CSS Only) */
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: Helvetica, Arial, sans-serif;
+      background-color: #d8dee6;
+      color: #1f2937;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* Clean Dark Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: #111827;
+      color: #f9fafb;
+      border-bottom: 1px solid #1f2937;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-right: auto;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #3b82f6;
+      display: inline-block;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: #ffffff;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #1d4ed8;
+    }
+
+    .btn-secondary {
+      background: #1f2937;
+      color: #e5e7eb;
+      border-color: #374151;
+    }
+    .btn-secondary:hover {
+      background: #374151;
+    }
+
+    .btn-danger {
+      background: #3f1d24;
+      color: #fecaca;
+      border-color: #7f1d1d;
+    }
+    .btn-danger:hover {
+      background: #7f1d1d;
+      color: #ffffff;
+    }
+
+    .btn-success {
+      background: #059669;
+      color: #ffffff;
+    }
+    .btn-success:hover {
+      background: #047857;
+    }
+
+    /* Main Split Workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(340px, 44%) 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Left XML Editor Pane */
+    .editor-pane {
+      display: flex;
+      flex-direction: column;
+      background: #1e2430;
+      border-right: 1px solid #334155;
+      padding: 12px;
+      gap: 10px;
+    }
+
+    .pane-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .status-pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .status-ok {
+      background: #064e3b;
+      color: #6ee7b7;
+    }
+
+    .status-err {
+      background: #7f1d1d;
+      color: #fecaca;
+    }
+
+    .xml-textarea {
+      flex: 1;
+      width: 100%;
+      min-height: 70vh;
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 12px;
+      font-family: "Courier New", Consolas, Monaco, monospace;
+      font-size: 12px;
+      line-height: 1.48;
+      resize: none;
+      outline: none;
+    }
+
+    .xml-textarea:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+    }
+
+    .error-banner {
+      background: #450a0a;
+      border: 1px solid #dc2626;
+      color: #fecaca;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .editor-hint {
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+
+    /* Right Desk / Paper Preview Pane */
+    .preview-pane {
+      background: #cbd5e1;
+      padding: 20px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .preview-meta {
+      width: 100%;
+      max-width: 8.5in;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #334155;
+      font-weight: 600;
+    }
+
+    /* Crisp White Letter Paper Sheet */
+    .paper-sheet {
+      width: 8.5in;
+      min-height: 11in;
+      background: #ffffff;
+      color: #000000;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.12);
+      border-radius: 2px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 8mm 10mm;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .report-header,
+    .report-body,
+    .report-footer {
+      width: 100%;
+    }
+
+    .report-header {
+      margin-bottom: 6pt;
+    }
+
+    .report-body {
+      flex: 1 1 auto;
+    }
+
+    .report-footer {
+      margin-top: 10pt;
+      padding-top: 4pt;
+    }
+
+    /* Base table normalization inside report sheet so BFO XML renders cleanly */
+    .paper-sheet table {
+      width: 100%;
+      border-collapse: collapse;
+      border-spacing: 0;
+    }
+
+    .paper-sheet p {
+      margin: 0;
+      padding: 0;
+    }
+
+    .paper-sheet td,
+    .paper-sheet th {
+      vertical-align: top;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: #64748b;
+      padding: 80px 24px;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* Responsive Mobile/Tablet Layout */
+    @media (max-width: 1080px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .editor-pane {
+        border-right: 0;
+        border-bottom: 1px solid #334155;
+      }
+      .xml-textarea {
+        min-height: 300px;
+      }
+      .preview-pane {
+        padding: 12px;
+      }
+      .paper-sheet {
+        width: 100%;
+        min-height: auto;
+        overflow-x: auto;
+      }
+    }
+
+    /* Exact Letter Print / PDF Export Styles */
+    @media print {
+      @page {
+        size: letter;
+        margin: 8mm 10mm;
+      }
+      html, body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: auto !important;
+      }
+      .toolbar,
+      .editor-pane,
+      .preview-meta {
+        display: none !important;
+      }
+      .app-shell,
+      .workspace,
+      .preview-pane {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: #ffffff !important;
+        overflow: visible !important;
+      }
+      .paper-sheet {
+        width: 100% !important;
+        min-height: calc(11in - 16mm) !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+    }
+  </style>
+  <!-- Dynamic Scoped Style Tag Injected From Pasted BFO XML <style> Block -->
+  <style id="bfo-dynamic-style"></style>
+</head>
+<body ng-controller="BfoReportController as vm">
+  <div class="app-shell">
+    <!-- Top Dark Toolbar -->
+    <header class="toolbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>BFO XML &rarr; Actual Report Generator</h1>
+      </div>
+      <button type="button" class="btn btn-primary" ng-click="vm.renderReport()">Render Report</button>
+      <!-- <button type="button" class="btn btn-secondary" ng-click="vm.loadEmptySample()">Load Empty Sample</button>
+      <button type="button" class="btn btn-secondary" ng-click="vm.loadSampleWithItems()">Load Sample w/ Items</button> -->
+      <button type="button" class="btn btn-danger" ng-click="vm.clearAll()">Clear</button>
+      <button type="button" class="btn btn-success" ng-click="vm.printPdf()">Download / Print PDF</button>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <main class="workspace">
+      <!-- Left: Raw BFO XML Editor -->
+      <section class="editor-pane">
+        <div class="pane-header">
+          <span>Raw BFO &lt;pdf&gt; XML Input</span>
+          <span class="status-pill" ng-class="vm.parseError ? 'status-err' : 'status-ok'">
+            {{ vm.parseError ? 'XML Error' : (vm.hasRendered ? 'Rendered OK' : 'Waiting') }}
+          </span>
+        </div>
+
+        <textarea
+          class="xml-textarea"
+          ng-model="vm.xmlInput"
+          ng-change="vm.onXmlChange()"
+          spellcheck="false"
+          placeholder="Paste any raw BFO <pdf>...</pdf> XML string here..."
+        ></textarea>
+
+        <div class="error-banner" ng-if="vm.parseError">{{ vm.parseError }}</div>
+
+        <div class="editor-hint">
+          Dynamically extracts <code>&lt;style&gt;</code>, <code>&lt;macrolist&gt;</code> header/footer macros, and the complete <code>&lt;body&gt;</code> markup. Converts unitless BFO CSS (e.g. <code>font-size: 16;</code>) to <code>pt</code> and replaces <code>&lt;currentpage&gt;</code> / <code>&lt;totalpages&gt;</code> automatically.
+        </div>
+      </section>
+
+      <!-- Right: Crisp White Letter Report Preview -->
+      <section class="preview-pane">
+        <div class="preview-meta">
+          <span>Preview: {{ vm.pageSizeLabel }} Sheet (Header: {{ vm.activeHeaderId || 'none' }} | Footer: {{ vm.activeFooterId || 'none' }})</span>
+          <span>Live DOMParser Render</span>
+        </div>
+
+        <article id="bfo-paper-sheet" class="paper-sheet">
+          <div id="bfo-report-header" class="report-header" ng-show="vm.hasRendered"></div>
+          <div id="bfo-report-body" class="report-body" ng-show="vm.hasRendered"></div>
+          <div id="bfo-report-footer" class="report-footer" ng-show="vm.hasRendered"></div>
+
+          <div class="empty-state" ng-if="!vm.hasRendered && !vm.parseError">
+            Paste a BFO <strong>&lt;pdf&gt;...&lt;/pdf&gt;</strong> XML string on the left and click <strong>Render Report</strong>,<br />
+            or use one of the sample buttons above to preview immediately.
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var EMPTY_SAMPLE_XML = ``;
+
+      angular.module('bfoReportApp', []).controller('BfoReportController', function ($window, $timeout) {
+        var vm = this;
+        var debouncePromise = null;
+
+        vm.xmlInput = EMPTY_SAMPLE_XML;
+        vm.parseError = '';
+        vm.hasRendered = false;
+        vm.pageSizeLabel = 'Letter';
+        vm.activeHeaderId = '';
+        vm.activeFooterId = '';
+
+        var UNITLESS_CSS_PROPS = [
+          'font-size',
+          'border-top',
+          'border-bottom',
+          'border-left',
+          'border-right',
+          'border-width',
+          'border-top-width',
+          'border-bottom-width',
+          'border-left-width',
+          'border-right-width',
+          'padding',
+          'padding-top',
+          'padding-bottom',
+          'padding-left',
+          'padding-right',
+          'margin',
+          'margin-top',
+          'margin-bottom',
+          'margin-left',
+          'margin-right',
+          'line-height'
+        ];
+
+        /**
+         * Normalizes BFO CSS declarations:
+         * - Translates `align: left|right|center|justify` -> `text-align: ...`
+         * - Appends `pt` to unitless numeric values for known dimension properties
+         */
+        function normalizeDeclarations(declText) {
+          if (!declText) return '';
+          return declText
+            .split(';')
+            .map(function (part) {
+              var trimmed = part.trim();
+              if (!trimmed) return '';
+              var colonIdx = trimmed.indexOf(':');
+              if (colonIdx === -1) return trimmed;
+
+              var prop = trimmed.slice(0, colonIdx).trim().toLowerCase();
+              var val = trimmed.slice(colonIdx + 1).trim();
+
+              if (prop === 'align') {
+                return 'text-align: ' + val;
+              }
+
+              if (UNITLESS_CSS_PROPS.indexOf(prop) !== -1) {
+                // Append 'pt' to bare numeric values (skip 0 to keep clean)
+                if (/^-?\d*\.?\d+$/.test(val) && parseFloat(val) !== 0) {
+                  val = val + 'pt';
+                } else {
+                  // Handle shorthand values like "4 2"
+                  val = val.replace(/(^|\s)(-?\d*\.?\d+)(?=\s|$)/g, function (m, space, num) {
+                    return parseFloat(num) === 0 ? space + num : space + num + 'pt';
+                  });
+                }
+              }
+
+              return prop + ': ' + val;
+            })
+            .filter(Boolean)
+            .join('; ');
+        }
+
+        /**
+         * Scopes all CSS rules from BFO <style> to `#bfo-paper-sheet` so they never break the app UI.
+         */
+        function transformAndScopeBfoCss(rawCss, scopeSelector) {
+          if (!rawCss) return '';
+          // Strip CSS comments
+          var cleaned = rawCss.replace(/\/\*[\s\S]*?\*\//g, '');
+          var output = '';
+          var ruleRegex = /([^{}]+)\{([^{}]*)\}/g;
+          var match;
+
+          while ((match = ruleRegex.exec(cleaned)) !== null) {
+            var selectorText = match[1].trim();
+            var bodyText = normalizeDeclarations(match[2]);
+            if (!bodyText) continue;
+
+            var scopedSelectors = selectorText
+              .split(',')
+              .map(function (sel) {
+                var s = sel.trim();
+                if (!s) return '';
+                if (s.toLowerCase() === 'body') {
+                  return scopeSelector;
+                }
+                return scopeSelector + ' ' + s;
+              })
+              .filter(Boolean)
+              .join(', ');
+
+            output += scopedSelectors + ' { ' + bodyText + '; }\n';
+          }
+
+          return output;
+        }
+
+        /**
+         * Recursively converts an XML DOM node from BFO into sanitized real HTML nodes.
+         * - Strips scripts for safety
+         * - Replaces <currentpage> and <totalpages> with actual numbers
+         * - Normalizes inline style attributes & `align` attributes on <p>/<td>/<div>
+         */
+        function convertXmlNodeToHtml(node, pageNum, totalPages) {
+          if (node.nodeType === Node.TEXT_NODE) {
+            return document.createTextNode(node.nodeValue);
+          }
+          if (node.nodeType !== Node.ELEMENT_NODE) {
+            return null;
+          }
+
+          var tag = node.tagName.toLowerCase();
+          if (tag === 'script' || tag === 'iframe' || tag === 'object') {
+            return null;
+          }
+          if (tag === 'currentpage') {
+            return document.createTextNode(String(pageNum));
+          }
+          if (tag === 'totalpages') {
+            return document.createTextNode(String(totalPages));
+          }
+
+          var el = document.createElement(tag);
+
+          // Copy attributes safely with BFO-to-HTML fixes
+          for (var i = 0; i < node.attributes.length; i++) {
+            var attr = node.attributes[i];
+            var name = attr.name.toLowerCase();
+            var value = attr.value;
+
+            if (name.indexOf('on') === 0) continue; // strip inline event handlers
+
+            if (name === 'style') {
+              el.setAttribute('style', normalizeDeclarations(value));
+            } else if (name === 'align' && (tag === 'p' || tag === 'div' || tag === 'td' || tag === 'th')) {
+              var existing = el.getAttribute('style') || '';
+              el.setAttribute('style', (existing ? existing + '; ' : '') + 'text-align: ' + value);
+            } else {
+              el.setAttribute(attr.name, value);
+            }
+          }
+
+          for (var j = 0; j < node.childNodes.length; j++) {
+            var childHtml = convertXmlNodeToHtml(node.childNodes[j], pageNum, totalPages);
+            if (childHtml) {
+              el.appendChild(childHtml);
+            }
+          }
+
+          return el;
+        }
+
+        function appendChildren(targetEl, sourceNode, pageNum, totalPages) {
+          targetEl.innerHTML = '';
+          if (!sourceNode) return;
+          for (var i = 0; i < sourceNode.childNodes.length; i++) {
+            var converted = convertXmlNodeToHtml(sourceNode.childNodes[i], pageNum, totalPages);
+            if (converted) {
+              targetEl.appendChild(converted);
+            }
+          }
+        }
+
+        vm.renderReport = function () {
+          vm.parseError = '';
+          var raw = (vm.xmlInput || '').trim();
+          var styleTag = document.getElementById('bfo-dynamic-style');
+          var headerEl = document.getElementById('bfo-report-header');
+          var bodyEl = document.getElementById('bfo-report-body');
+          var footerEl = document.getElementById('bfo-report-footer');
+
+          if (!raw) {
+            styleTag.textContent = '';
+            headerEl.innerHTML = '';
+            bodyEl.innerHTML = '';
+            footerEl.innerHTML = '';
+            vm.hasRendered = false;
+            vm.activeHeaderId = '';
+            vm.activeFooterId = '';
+            return;
+          }
+
+          try {
+            var parser = new DOMParser();
+            var xmlDoc = parser.parseFromString(raw, 'application/xml');
+            var parserErr = xmlDoc.querySelector('parsererror');
+            if (parserErr) {
+              vm.parseError = 'XML Parse Error:\n' + parserErr.textContent.trim();
+              vm.hasRendered = false;
+              return;
+            }
+
+            var styleNodes = xmlDoc.querySelectorAll('head > style');
+            var combinedCss = '';
+            for (var s = 0; s < styleNodes.length; s++) {
+              combinedCss += styleNodes[s].textContent + '\n';
+            }
+            styleTag.textContent = transformAndScopeBfoCss(combinedCss, '#bfo-paper-sheet');
+
+            var bodyNode = xmlDoc.querySelector('body');
+            if (!bodyNode) {
+              vm.parseError = 'Invalid BFO XML: missing <body> element.';
+              vm.hasRendered = false;
+              return;
+            }
+
+            vm.pageSizeLabel = bodyNode.getAttribute('size') || 'Letter';
+            vm.activeHeaderId = bodyNode.getAttribute('header') || '';
+            vm.activeFooterId = bodyNode.getAttribute('footer') || '';
+
+            var headerMacro = vm.activeHeaderId
+              ? xmlDoc.querySelector('macrolist > macro[id="' + vm.activeHeaderId + '"]')
+              : null;
+            var footerMacro = vm.activeFooterId
+              ? xmlDoc.querySelector('macrolist > macro[id="' + vm.activeFooterId + '"]')
+              : null;
+
+            appendChildren(headerEl, headerMacro, 1, 1);
+            appendChildren(bodyEl, bodyNode, 1, 1);
+            appendChildren(footerEl, footerMacro, 1, 1);
+
+            vm.hasRendered = true;
+          } catch (err) {
+            vm.parseError = 'Unexpected error while rendering XML: ' + (err.message || String(err));
+            vm.hasRendered = false;
+          }
+        };
+
+        vm.onXmlChange = function () {
+          if (debouncePromise) {
+            $timeout.cancel(debouncePromise);
+          }
+          debouncePromise = $timeout(function () {
+            vm.renderReport();
+          }, 220);
+        };
+
+        vm.loadEmptySample = function () {
+          vm.xmlInput = EMPTY_SAMPLE_XML;
+          vm.renderReport();
+        };
+
+        vm.loadSampleWithItems = function () {
+          vm.xmlInput = ITEMS_SAMPLE_XML;
+          vm.renderReport();
+        };
+
+        vm.clearAll = function () {
+          vm.xmlInput = '';
+          vm.renderReport();
+        };
+
+        vm.printPdf = function () {
+          if (!vm.hasRendered) {
+            vm.renderReport();
+          }
+          if (vm.hasRendered) {
+            $window.print();
+          }
+        };
+
+        // Initial render of Purchase Order 13119
+        $timeout(function () {
+          vm.renderReport();
+        }, 0);
+      });
+    })();
+  </script>
+</body>
+</html>
